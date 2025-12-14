@@ -1,0 +1,48 @@
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: products-db
+    env_file:
+      - .env
+    environment:
+      ACCEPT_EULA: ${ACCEPT_EULA}
+      SA_PASSWORD: ${SA_PASSWORD}
+    ports:
+      - "1433:1433"
+    volumes:
+      - mssql-data:/var/opt/mssql
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P $SA_PASSWORD -Q 'SELECT 1'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./dotnet-app
+      dockerfile: Dockerfile
+    container_name: products-api
+    ports:
+      - "5000:80"
+    depends_on:
+      - db
+    environment:
+      ASPNETCORE_URLS: http://+:80
+      ConnectionStrings__Default: "Server=db;Database=${DB_NAME};User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True"    
+    restart: unless-stopped
+
+  react-frontend:
+    image: nginx:alpine
+    container_name: react-frontend
+    ports:
+      - "3000:80"
+    volumes:
+      - ./react-app/build:/usr/share/nginx/html:ro
+    command: ["nginx", "-g", "daemon off;"]
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  mssql-data:
